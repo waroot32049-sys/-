@@ -47,6 +47,18 @@ begin
 end;
 $$;
 create trigger rs3_stamp before insert or update on public.rs3_scores for each row execute function public.rs3_stamp();
+-- POST RPCs (security invoker, RLS remains enforced) keep private data reads
+-- out of the existing root service worker's GET cache.
+create function public.rs3_my_profile() returns setof public.rs3_profiles
+language sql stable security invoker set search_path='' as $
+ select * from public.rs3_profiles where user_id=(select auth.uid());
+$;
+create function public.rs3_read_scores() returns setof public.rs3_scores
+language sql stable security invoker set search_path='' as $
+ select * from public.rs3_scores order by grade,student_no;
+$;
+revoke all on function public.rs3_my_profile(),public.rs3_read_scores() from public,anon,authenticated;
+grant execute on function public.rs3_my_profile(),public.rs3_read_scores() to authenticated;
 commit;
 
 -- After creating each confirmed user in Authentication > Users, execute ONE of these
